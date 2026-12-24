@@ -61,6 +61,10 @@ public class Main {
             return set(command);
         } else if (name.equals("GET") && command.size() >= 2) {
             return get(command.get(1));
+        } else if (name.equals("DEL") && command.size() >= 2) {
+            return del(command);
+        } else if (name.equals("EXISTS") && command.size() >= 2) {
+            return exists(command);
         }
         return "-ERR unknown command\r\n";
     }
@@ -79,17 +83,46 @@ public class Main {
     }
 
     static String get(String key) {
-        Entry entry = store.get(key);
+        Entry entry = getLive(key);
         if (entry == null) {
             return "$-1\r\n";
         }
-        if (entry.expiresAt != -1 && System.currentTimeMillis() >= entry.expiresAt) {
-            // remove(key, entry) only deletes if the key still holds this same entry,
-            // so we never delete a newer value that another thread just stored
-            store.remove(key, entry);
-            return "$-1\r\n";
-        }
         return bulk(entry.value);
+    }
+
+    static String del(List<String> command) {
+        int deleted = 0;
+        for (int i = 1; i < command.size(); i++) {
+            String key = command.get(i);
+            Entry entry = getLive(key);
+            if (entry != null && store.remove(key, entry)) {
+                deleted++;
+            }
+        }
+        return ":" + deleted + "\r\n";
+    }
+
+    static String exists(List<String> command) {
+        int count = 0;
+        for (int i = 1; i < command.size(); i++) {
+            if (getLive(command.get(i)) != null) {
+                count++;
+            }
+        }
+        return ":" + count + "\r\n";
+    }
+
+    // Returns the entry if the key exists and has not expired. Removes it if it has expired.
+    static Entry getLive(String key) {
+        Entry entry = store.get(key);
+        if (entry == null) {
+            return null;
+        }
+        if (entry.expiresAt != -1 && System.currentTimeMillis() >= entry.expiresAt) {
+            store.remove(key, entry);
+            return null;
+        }
+        return entry;
     }
 
     static String bulk(String text) {
