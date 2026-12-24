@@ -6,8 +6,12 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class Main {
+    static final Map<String, String> store = new ConcurrentHashMap<>();
+
     public static void main(String[] args) throws IOException {
         int port = 6379;
         try (ServerSocket server = new ServerSocket(port)) {
@@ -35,6 +39,16 @@ public class Main {
                 } else if (name.equals("ECHO") && command.size() > 1) {
                     String arg = command.get(1);
                     response = "$" + arg.getBytes().length + "\r\n" + arg + "\r\n";
+                } else if (name.equals("SET") && command.size() >= 3) {
+                    store.put(command.get(1), command.get(2));
+                    response = "+OK\r\n";
+                } else if (name.equals("GET") && command.size() >= 2) {
+                    String value = store.get(command.get(1));
+                    if (value == null) {
+                        response = "$-1\r\n";
+                    } else {
+                        response = "$" + value.getBytes().length + "\r\n" + value + "\r\n";
+                    }
                 } else {
                     response = "-ERR unknown command\r\n";
                 }

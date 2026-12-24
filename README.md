@@ -6,4 +6,4 @@ A Redis clone built from scratch in Java, to learn how servers, sockets and prot
 - [x] Milestone 1: TCP server that replies to PING
 - [x] Milestone 2: handle many clients at once (one thread per client)
 - [x] Milestone 3: parse the Redis protocol (RESP) and add ECHO
-- [ ] Milestone 4: SET and GET
+- [ ] Milestone 4: SET and GETf
