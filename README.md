@@ -8,3 +8,9 @@ A Redis clone built from scratch in Java, to learn how servers, sockets and prot
 - [x] Milestone 3: parse the Redis protocol (RESP) and add ECHO
 - [x] Milestone 4: SET and GETf
 - [ ] Milestone 5: key expiry (SET with PX)
+
+
+
+
+## Supported commands
+PING, ECHO, SET (with PX), GET, DEL, EXISTS
