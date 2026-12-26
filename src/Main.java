@@ -65,6 +65,8 @@ public class Main {
             return del(command);
         } else if (name.equals("EXISTS") && command.size() >= 2) {
             return exists(command);
+        } else if (name.equals("INCR") && command.size() >= 2) {
+            return incr(command.get(1));
         }
         return "-ERR unknown command\r\n";
     }
@@ -110,6 +112,41 @@ public class Main {
             }
         }
         return ":" + count + "\r\n";
+    }
+
+    static String incr(String key) {
+        long[] result = new long[1];
+        boolean[] failed = new boolean[1];
+        // compute() runs this whole read-and-update as one step for this key,
+        // so two clients can never both read the same number and lose an increment
+        store.compute(key, (k, old) -> {
+            Entry live = old;
+            if (live != null && live.expiresAt != -1 && System.currentTimeMillis() >= live.expiresAt) {
+                live = null; // expired, so treat it as missing
+            }
+            long current = 0;
+            long expiresAt = -1;
+            if (live != null) {
+                try {
+                    current = Long.parseLong(live.value);
+                } catch (NumberFormatException e) {
+                    failed[0] = true;
+                    return live;
+                }
+                expiresAt = live.expiresAt;
+            }
+            try {
+                result[0] = Math.addExact(current, 1);
+            } catch (ArithmeticException e) {
+                failed[0] = true;
+                return live;
+            }
+            return new Entry(String.valueOf(result[0]), expiresAt);
+        });
+        if (failed[0]) {
+            return "-ERR value is not an integer or out of range\r\n";
+        }
+        return ":" + result[0] + "\r\n";
     }
 
     // Returns the entry if the key exists and has not expired. Removes it if it has expired.
