@@ -14,4 +14,10 @@ A Redis clone built from scratch in Java, to learn how servers, sockets and prot
 
 
 ## Supported commands
-PING, ECHO, SET (with PX), GET, DEL, EXISTS
+PING, ECHO, SET (with PX), GET, DEL, EXISTS, INCR
+
+## Running it
+cd src
+javac Main.java Store.java
+java Main        # up to 1000 keys by default
+java Main 3      # or choose the maximum number of keys
