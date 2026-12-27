@@ -6,26 +6,19 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class Main {
-    static class Entry {
-        final String value;
-        final long expiresAt; // time in milliseconds when the key expires, or -1 if it never does
-
-        Entry(String value, long expiresAt) {
-            this.value = value;
-            this.expiresAt = expiresAt;
-        }
-    }
-
-    static final Map<String, Entry> store = new ConcurrentHashMap<>();
+    static Store store;
 
     public static void main(String[] args) throws IOException {
         int port = 6379;
+        int capacity = 1000;
+        if (args.length > 0) {
+            capacity = Integer.parseInt(args[0]);
+        }
+        store = new Store(capacity);
         try (ServerSocket server = new ServerSocket(port)) {
-            System.out.println("Listening on port " + port);
+            System.out.println("Listening on port " + port + " (max " + capacity + " keys)");
             while (true) {
                 Socket client = server.accept();
                 new Thread(() -> handleClient(client)).start();
@@ -80,24 +73,22 @@ public class Main {
                 return "-ERR value is not an integer or out of range\r\n";
             }
         }
-        store.put(command.get(1), new Entry(command.get(2), expiresAt));
+        store.set(command.get(1), command.get(2), expiresAt);
         return "+OK\r\n";
     }
 
     static String get(String key) {
-        Entry entry = getLive(key);
-        if (entry == null) {
+        String value = store.get(key);
+        if (value == null) {
             return "$-1\r\n";
         }
-        return bulk(entry.value);
+        return bulk(value);
     }
 
     static String del(List<String> command) {
         int deleted = 0;
         for (int i = 1; i < command.size(); i++) {
-            String key = command.get(i);
-            Entry entry = getLive(key);
-            if (entry != null && store.remove(key, entry)) {
+            if (store.delete(command.get(i))) {
                 deleted++;
             }
         }
@@ -107,7 +98,7 @@ public class Main {
     static String exists(List<String> command) {
         int count = 0;
         for (int i = 1; i < command.size(); i++) {
-            if (getLive(command.get(i)) != null) {
+            if (store.exists(command.get(i))) {
                 count++;
             }
         }
@@ -115,51 +106,11 @@ public class Main {
     }
 
     static String incr(String key) {
-        long[] result = new long[1];
-        boolean[] failed = new boolean[1];
-        // compute() runs this whole read-and-update as one step for this key,
-        // so two clients can never both read the same number and lose an increment
-        store.compute(key, (k, old) -> {
-            Entry live = old;
-            if (live != null && live.expiresAt != -1 && System.currentTimeMillis() >= live.expiresAt) {
-                live = null; // expired, so treat it as missing
-            }
-            long current = 0;
-            long expiresAt = -1;
-            if (live != null) {
-                try {
-                    current = Long.parseLong(live.value);
-                } catch (NumberFormatException e) {
-                    failed[0] = true;
-                    return live;
-                }
-                expiresAt = live.expiresAt;
-            }
-            try {
-                result[0] = Math.addExact(current, 1);
-            } catch (ArithmeticException e) {
-                failed[0] = true;
-                return live;
-            }
-            return new Entry(String.valueOf(result[0]), expiresAt);
-        });
-        if (failed[0]) {
+        try {
+            return ":" + store.incr(key) + "\r\n";
+        } catch (NumberFormatException | ArithmeticException e) {
             return "-ERR value is not an integer or out of range\r\n";
         }
-        return ":" + result[0] + "\r\n";
-    }
-
-    // Returns the entry if the key exists and has not expired. Removes it if it has expired.
-    static Entry getLive(String key) {
-        Entry entry = store.get(key);
-        if (entry == null) {
-            return null;
-        }
-        if (entry.expiresAt != -1 && System.currentTimeMillis() >= entry.expiresAt) {
-            store.remove(key, entry);
-            return null;
-        }
-        return entry;
     }
 
     static String bulk(String text) {
