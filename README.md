@@ -58,5 +58,13 @@ The tests cover the store: LRU eviction, key expiry, DEL/EXISTS, INCR, and a mul
 - Data lives only in memory and is lost when the server stops. Writing it to disk would fix that.
 - The parser reads line by line and ignores the declared lengths, so values containing line breaks aren't supported.
 
+## What I learned
+- How a network server works: it accepts connections, reads bytes and writes replies. I started with a server that only answered PING and grew it one milestone at a time.
+- Why a server needs threads. Without them, the server handles one client at a time. After adding a thread per client, I tested with two nc windows open at once and both got replies.
+- How a protocol is parsed: Redis commands (RESP) arrive as arrays of strings, each with its length written first. My parser reads them line by line and turns them into a list of words (it doesn't use the lengths, which I list as a limitation).
+- Thread safety. A naive INCR (read the number, add 1, write it back) can lose an increment when two clients run it at the same moment. I first fixed that with ConcurrentHashMap's compute(), which does the read and update as one step. Later I moved to a synchronized store, because even a GET changes shared state in an LRU cache.
+- How an LRU cache works: a hash map for O(1) lookup plus a doubly linked list for O(1) reordering and eviction.
+- How to test code: I wrote tests for the store, including one where 8 threads each increment a counter 1000 times and the result must be exactly 8000.
+
 ## Credits
-Inspired by the CodeCrafters "Build your own Redis" challenge and this walkthrough video: https://www.youtube.com/watch?v=04-lBU8k-5g. Built step by step as a learning project, with AI assistance (Claude) for guidance and code review.
+Inspired by the CodeCrafters "Build your own Redis" challenge and this walkthrough video: https://www.youtube.com/watch?v=04-lBU8k-5g. Built step by step as a learning project
