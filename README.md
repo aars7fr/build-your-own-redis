@@ -38,3 +38,25 @@ javac Store.java StoreTest.java
 java StoreTest
 ```
 The tests cover the store: LRU eviction, key expiry, DEL/EXISTS, INCR, and a multi-threaded INCR check. They don't cover the network and protocol layer in `Main.java`, which I tested by hand with `nc`.
+
+## Design notes
+
+**Protocol.** Clients send commands as RESP arrays of bulk strings, for example `*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n`. `readCommand` in `Main.java` reads the array header, then each item line by line. Replies use the RESP types: simple strings (`+OK`), errors (`-ERR ...`), integers (`:1`) and bulk strings (`$3\r\nhey`, or `$-1` for a missing key).
+
+**Concurrency.** Each client connection runs on its own thread, so one slow client doesn't block the others. All clients share one `Store`, and its public methods are `synchronized`, so only one thread changes the data at a time. Even `GET` needs this, because reading a key moves it in the LRU list.
+
+**LRU eviction.** `Store` keeps a `HashMap` from key to node, plus a doubly linked list ordered by recent use. Lookup is O(1) through the map. Moving a node to the front and evicting from the tail are also O(1), because the list has sentinel head and tail nodes. When the store is full, the least recently used key is evicted. It is the same structure as LeetCode 146.
+
+**Key expiry.** Expiry is lazy: each entry stores an expiry timestamp, and the key is only checked and removed when something accesses it (`GET`, `EXISTS`, `DEL`, `INCR` or `SET`).
+
+**INCR.** It runs inside the store's lock, so concurrent increments can't be lost. Non-numeric values and overflow return an error (`Math.addExact` detects overflow).
+
+## Limitations and next steps
+- One thread per client is simple but wouldn't scale to thousands of connections. Real Redis uses an event loop.
+- A single lock around the whole store is safe but limits throughput under heavy load.
+- Expired keys that are never read stay in memory. A background cleanup task would fix that.
+- Data lives only in memory and is lost when the server stops. Writing it to disk would fix that.
+- The parser reads line by line and ignores the declared lengths, so values containing line breaks aren't supported.
+
+## Credits
+Inspired by the CodeCrafters "Build your own Redis" challenge and this walkthrough video: https://www.youtube.com/watch?v=04-lBU8k-5g. Built step by step as a learning project, with AI assistance (Claude) for guidance and code review.
